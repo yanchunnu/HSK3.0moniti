@@ -20,7 +20,23 @@ OPTION_GAP = 14
 OPTION_STACK_STEP = 17
 
 
-def parse(number):
+def load_content(number, path):
+    if path is None:
+        return {}
+    content = json.loads(path.read_text(encoding='utf8'))
+    assert 2 <= number <= 10 and content['set'] == number, (number, path)
+    replacements = {int(n): item for n, item in content['listening'].items()}
+    for n, item in replacements.items():
+        assert 11 <= n <= 30, n
+        assert item['answer'] in ('A', 'B', 'C'), n
+        assert len(item['options']) == 3 and all(item['options']), n
+        assert item['script'][-1].startswith('问：'), n
+        assert all(re.fullmatch(r'[\u3400-\u9fff，。？！、；：、“”‘’（）…—]+', line)
+                   for line in item['script']), n
+    return replacements
+
+
+def parse(number, replacements=None):
     path, = Path('input/sets').glob(f'*제{number:02}회*.pdf')
     doc = fitz.open(path)
     pages = [p.get_text(sort=True) for p in doc]
@@ -55,7 +71,14 @@ def parse(number):
     for n, question, answer in re.findall(r'(?m)^\s*(1[45])\.\s+([^\n]+)\n\s*[가-힣][^\n]+\n\s*([\u4e00-\u9fff][\u4e00-\u9fff，。？！、；：\s]+)', tail):
         oral[int(n)] = [question, re.sub(r'\s+', '', answer)]
     assert list(oral) == list(range(1, 16)), oral
+    for n, item in (replacements or {}).items():
+        assert item['answer'] == keys[n], (n, item['answer'], keys[n])
+        listening[n] = item['script']
     return doc, pages, keys, listening, oral
+
+
+def listening_options(n, original, replacements):
+    return replacements[n]['options'] if n in replacements else original
 
 
 class Exam(Layout):
@@ -170,7 +193,7 @@ def writing_line(layout, n, y, sentence, ruby, answer, show=False):
     layout.text(x+3, y, right)
     
 
-def booklet(number, data, path):
+def booklet(number, data, path, replacements=None):
     doc, pages, keys, _, oral = data
     l = Exam(number)
     t = l.text
@@ -258,7 +281,7 @@ def booklet(number, data, path):
         questions = []
         for n in range(first,end):
             row=re.search(rf'(?m)^\s*{n}\.\s+A\s+(.+?)\s+B\s+(.+?)\s+C\s+(.+)$',pages[2])
-            questions.append((n, row.groups()))
+            questions.append((n, listening_options(n, row.groups(), replacements or {})))
         rows = [(example_choices, checked), *((values, None) for _, values in questions)]
         columns, stacked = l.option_columns(rows, left=58)
         example_baseline = y + 3
@@ -266,12 +289,15 @@ def booklet(number, data, path):
         stack_height = 2*OPTION_STACK_STEP*stacked - (example_end-example_baseline-16)
         y = example_end + example_gap
         # Reclaim only inter-question whitespace if the stacked rows need extra height.
+        # The last row needs no trailing gap before the footer.
         row_step = min(21, (508-y-stack_height)/len(questions))
+        if row_step < 17:
+            row_step = min(21, (508-y-stack_height)/(len(questions)-1))
         assert row_step >= 17, (number, first, row_step)
         for n, values in questions:
             t(32,y,f'{n}.')
             y=l.options(y,values,left=58,row_step=row_step,columns=columns)
-        assert y<509
+        assert y-row_step<509
         l.end()
 
     def divider(section):
@@ -465,11 +491,11 @@ def answer_booklet(number, data, path):
     l.save(path)
 
 
-def build(number, questions_only=False):
-    data=parse(number)
+def build(number, questions_only=False, *, content=None, out=Path('output')):
+    replacements = load_content(number, content)
+    data=parse(number, replacements)
     stem=f'HSK3.0_3급_제{number:02}회_'
-    out=Path('output')
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     preview=out/'preview'
     preview.mkdir(exist_ok=True)
     booklets = [('문제지', booklet)]
@@ -477,7 +503,10 @@ def build(number, questions_only=False):
         booklets.append(('정답및해설', answer_booklet))
     for label,fn in booklets:
         path=out/(stem+label+'.pdf')
-        fn(number,data,path)
+        if fn is booklet:
+            fn(number, data, path, replacements)
+        else:
+            fn(number, data, path)
         assert path.stat().st_size<5_000_000
         with fitz.open(path) as pdf:
             preview_label = '해설' if label == '정답및해설' and number != 1 else label
@@ -498,4 +527,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--level',type=int,choices=[3],required=True)
     parser.add_argument('--set',type=int,choices=range(1,11),required=True)
-    build(parser.parse_args().set)
+    parser.add_argument('--content', type=Path)
+    parser.add_argument('--output-dir', type=Path, default=Path('output'))
+    args = parser.parse_args()
+    build(args.set, content=args.content, out=args.output_dir)

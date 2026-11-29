@@ -7,7 +7,7 @@ import pymupdf as fitz
 from PIL import Image
 import zxingcpp
 
-from level3 import EX, parse
+from level3 import EX, listening_options, load_content, parse
 
 HAN = re.compile(r'[\u3400-\u9fff]+')
 
@@ -20,8 +20,9 @@ def rendered_text(document):
     return compact(''.join(page.get_text() for page in document))
 
 
-def verify(number):
-    original, pages, answers, listening, oral = parse(number)
+def verify(number, content=None):
+    replacements = load_content(number, content)
+    original, pages, answers, listening, oral = parse(number, replacements)
     stem = f'HSK3.0_3급_제{number:02}회_'
     with fitz.open(Path('output')/(stem+'문제지.pdf')) as question, \
          fitz.open(Path('output')/(stem+'정답및해설.pdf')) as solution:
@@ -49,6 +50,7 @@ def verify(number):
             r'(?m)^\s*(\d+)\.\s+A\s+(.+?)\s+B\s+(.+?)\s+C\s+([^\n]+)', pages[2])
         assert len(source_choices) == 20
         for n, a, b, c in source_choices:
+            a, b, c = listening_options(int(n), (a, b, c), replacements)
             assert compact(f'{n}.A{a}B{b}C{c}') in printed, n
         for left, right in ((0,290),(290,596)):
             col = original[3].get_text(clip=fitz.Rect(left,40,right,780),sort=True)
@@ -100,4 +102,6 @@ if __name__ == '__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--level', type=int, choices=[3], required=True)
     ap.add_argument('--set', type=int, choices=range(1,11), required=True)
-    verify(ap.parse_args().set)
+    ap.add_argument('--content', type=Path)
+    args = ap.parse_args()
+    verify(args.set, args.content)

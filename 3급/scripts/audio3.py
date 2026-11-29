@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from audio import decode, encode, normal, recognize, recognizer, synthesize, trim, RATE
-from level3 import EX, PARTS, parse
+from level3 import EX, PARTS, load_content, parse
 
 NUMBERS = '一 二 三 四 五 六 七 八 九 十 十一 十二 十三 十四 十五 十六 十七 十八 十九 二十 二十一 二十二 二十三 二十四 二十五 二十六 二十七 二十八 二十九 三十'.split()
 
@@ -64,8 +64,8 @@ def speaking_events(oral):
     return [*events,('f','口语考试结束。',1.4)]
 
 
-def build(number, model):
-    data=parse(number)
+def build(number, model, content=None):
+    data=parse(number, load_content(number, content))
     intro, parts=listening_events(number,data[3])
     speaking=speaking_events(data[4])
     transition=[('f','听力考试结束。下面进行口语考试。',2.0)]
@@ -106,5 +106,6 @@ if __name__=='__main__':
     ap.add_argument('--level',required=True,type=int,choices=[3])
     ap.add_argument('--set',required=True,type=int,choices=range(1,11))
     ap.add_argument('--model',required=True,type=Path)
+    ap.add_argument('--content',type=Path)
     args=ap.parse_args()
-    build(args.set,args.model)
+    build(args.set,args.model,args.content)
