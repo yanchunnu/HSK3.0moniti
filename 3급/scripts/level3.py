@@ -288,16 +288,30 @@ def booklet(number, data, path, replacements=None):
         example_end = l.options(example_baseline,example_choices,checked,left=58,columns=columns)
         stack_height = 2*OPTION_STACK_STEP*stacked - (example_end-example_baseline-16)
         y = example_end + example_gap
-        # Reclaim only inter-question whitespace if the stacked rows need extra height.
-        # The last row needs no trailing gap before the footer.
-        row_step = min(21, (508-y-stack_height)/len(questions))
-        if row_step < 17:
-            row_step = min(21, (508-y-stack_height)/(len(questions)-1))
+        # Footer rule is at y=509. Keep about 12 pt clear above it, plus the
+        # descent of the 10 pt option text (together about 9 layout units).
+        footer_limit = 499
+        def question_row_step(limit):
+            step = min(21, (limit-y-stack_height)/len(questions))
+            if step < 17:
+                step = min(21, (limit-y-stack_height)/(len(questions)-1))
+            return step
+        def last_baseline(step):
+            cursor = y
+            for _, values in questions:
+                labels, widths = l.option_labels(values)
+                inline = all(need <= have for need, have in zip(l.option_slots(widths, None), columns))
+                cursor = cursor + step + (0 if inline else (len(labels)-1)*OPTION_STACK_STEP)
+            return cursor - step
+        # Keep the historical 508 packing when it already clears the footer.
+        row_step = question_row_step(508)
+        if last_baseline(row_step) > footer_limit:
+            row_step = question_row_step(footer_limit)
         assert row_step >= 17, (number, first, row_step)
         for n, values in questions:
             t(32,y,f'{n}.')
             y=l.options(y,values,left=58,row_step=row_step,columns=columns)
-        assert y-row_step<509
+        assert y-row_step <= footer_limit + 1e-6
         l.end()
 
     def divider(section):
