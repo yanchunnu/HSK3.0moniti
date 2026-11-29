@@ -33,6 +33,30 @@ pdfmetrics.registerFont(TTFont(LAT, 'C:/Windows/Fonts/arial.ttf'))
 PAGE_W, PAGE_H = A4
 INNER_W = PAGE_W - 110  # 55+55 margins
 
+SET_NO = 1
+CN_ORD = {1: '第一', 2: '第二', 3: '第三', 4: '第四', 5: '第五',
+          6: '第六', 7: '第七', 8: '第八', 9: '第九', 10: '第十'}
+
+
+def set_paths(n):
+    """Per-set panel folder; set 01 also accepts the original flat names."""
+    folder = PANEL / f'set{n:02d}'
+    if n == 1 and not (folder / 'w71-1.jpg').exists():
+        folder = PANEL
+    return folder, ASSET / f'set{n:02d}'
+
+
+def apply_data(data):
+    global listen, fill, orders, reading, writing, oral, SET_NO
+    SET_NO = int(data['set'])
+    listen = data['listening']
+    fill = data['reading_fill']
+    orders = data['reading_order']
+    reading = data['reading']
+    writing = data['writing']
+    oral = data['oral']
+
+
 
 def Q(n, answer, question, options, transcript='', scope=''):
     return {'number': n, 'answer': answer, 'question': question,
@@ -208,13 +232,15 @@ def compose_grid(paths, cols, rows, dest, gap=18, label=True):
 
 
 def artwork():
-    paths = [PANEL / f'w71-{i}.jpg' for i in range(1, 5)]
-    return compose_grid(paths, 2, 2, ASSET / 'writing71.jpg')
+    folder, dest_dir = set_paths(SET_NO)
+    paths = [folder / f'w71-{i}.jpg' for i in range(1, 5)]
+    return compose_grid(paths, 2, 2, dest_dir / 'writing71.jpg')
 
 
 def oral_art():
-    paths = [PANEL / f'o75-{i}.jpg' for i in range(1, 4)]
-    return compose_grid(paths, 3, 1, ASSET / 'oral75.jpg')
+    folder, dest_dir = set_paths(SET_NO)
+    paths = [folder / f'o75-{i}.jpg' for i in range(1, 4)]
+    return compose_grid(paths, 3, 1, dest_dir / 'oral75.jpg')
 
 
 def styles():
@@ -246,7 +272,7 @@ def header_footer(canvas, doc):
     canvas.drawString(43 + w, PAGE_H - 29, '•')
     w2 = canvas.stringWidth('HSK 3.0 • ', LAT, 8)
     canvas.setFont(KR, 8)
-    canvas.drawString(43 + w2, PAGE_H - 29, '5급 제1회 모의고사')
+    canvas.drawString(43 + w2, PAGE_H - 29, f'5급 제{SET_NO}회 모의고사')
     canvas.setStrokeColor('#a1abb5')
     canvas.line(43, PAGE_H - 37, PAGE_W - 43, PAGE_H - 37)
     canvas.line(43, 37, PAGE_W - 43, 37)
@@ -264,7 +290,7 @@ def answer_header(canvas, doc):
     canvas.drawString(43 + w, PAGE_H - 29, '•')
     w2 = canvas.stringWidth('HSK 3.0 • ', LAT, 8)
     canvas.setFont(CN, 8)
-    canvas.drawString(43 + w2, PAGE_H - 29, '五级 第一回模拟试卷')
+    canvas.drawString(43 + w2, PAGE_H - 29, f'五级 {CN_ORD[SET_NO]}回模拟试卷')
     canvas.setStrokeColor('#a1abb5')
     canvas.line(43, PAGE_H - 37, PAGE_W - 43, PAGE_H - 37)
     canvas.line(43, 37, PAGE_W - 43, 37)
@@ -462,7 +488,7 @@ def book():
         Spacer(1, 60),
         Paragraph('HSK3.0  5급', st['cover']), Spacer(1, 30),
         Paragraph('모의고사', st['cover']), Spacer(1, 38),
-        Paragraph('제1회 모의고사', ParagraphStyle('c', parent=st['cover'], fontSize=18)),
+        Paragraph(f'제{SET_NO}회 모의고사', ParagraphStyle('c', parent=st['cover'], fontSize=18)),
         Spacer(1, 55),
         Paragraph('필기 72문항  ·  말하기 5문항', st['kr']),
     ]
@@ -485,7 +511,7 @@ def book():
         ('RIGHTPADDING', (0, 0), (-1, -1), 4),
     ]))
     d = Drawing(75, 75)
-    d.add(qr.QrCodeWidget('https://yanchunnu.github.io/-/hsk-listening.html?level=5&set=1', barWidth=75, barHeight=75))
+    d.add(qr.QrCodeWidget(f'https://yanchunnu.github.io/-/hsk-listening.html?level=5&set={SET_NO}', barWidth=75, barHeight=75))
     story += [Spacer(1, 30), tab, Spacer(1, 30), d,
               Paragraph('QR을 스캔하면 듣기·말하기 음원을 재생합니다.', st['kr']), PageBreak()]
 
@@ -579,14 +605,14 @@ def book():
         story += notes(st, 4)
         story.append(Spacer(1, 16))
 
-    doc = SimpleDocTemplate(str(OUT / 'HSK3.0_5급_제01회_문제지.pdf'), pagesize=A4,
+    doc = SimpleDocTemplate(str(OUT / f'HSK3.0_5급_제{SET_NO:02d}회_문제지.pdf'), pagesize=A4,
                             rightMargin=55, leftMargin=55, topMargin=55, bottomMargin=55)
     doc.build(story, onFirstPage=lambda c, d: None, onLaterPages=header_footer)
 
 
 def answers():
     st = styles()
-    story = [Paragraph(mins('HSK 3.0 五级 第一回　答案及参考内容'), st['h1']), Paragraph('答案表', st['h2'])]
+    story = [Paragraph(mins(f'HSK 3.0 五级 {CN_ORD[SET_NO]}回　答案及参考内容'), st['h1']), Paragraph('答案表', st['h2'])]
     keys = {q['number']: q['answer'] for q in listen}
     for b in fill:
         for q in b['items']:
@@ -633,21 +659,33 @@ def answers():
         if q['transcript']:
             story.append(Paragraph(f'{q["number"]}. {q["transcript"]}', st['base']))
         story.append(Paragraph('问题：' + q['question'], st['small']))
-    doc = SimpleDocTemplate(str(OUT / 'HSK3.0_5급_제01회_정답및해설.pdf'), pagesize=A4,
+    doc = SimpleDocTemplate(str(OUT / f'HSK3.0_5급_제{SET_NO:02d}회_정답및해설.pdf'), pagesize=A4,
                             rightMargin=55, leftMargin=55, topMargin=55, bottomMargin=55)
     doc.build(story, onFirstPage=answer_header, onLaterPages=answer_header)
     return keys
 
 
 def save_json(keys):
-    obj = {'level': 5, 'set': 1, 'listening': listen, 'reading_fill': fill,
+    obj = {'level': 5, 'set': SET_NO, 'listening': listen, 'reading_fill': fill,
            'reading_order': orders, 'reading': reading, 'writing': writing,
            'oral': oral, 'answers': {str(k): v for k, v in keys.items()}}
-    (CONTENT / '제01회.json').write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding='utf-8')
+    (CONTENT / f'제{SET_NO:02d}회.json').write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
-if __name__ == '__main__':
+def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--set', type=int, choices=range(1, 11), required=True)
+    a = ap.parse_args()
+    path = CONTENT / f'제{a.set:02d}회.json'
+    if not path.exists():
+        raise SystemExit(f'missing {path}')
+    apply_data(json.loads(path.read_text(encoding='utf-8')))
     book()
     keys = answers()
     save_json(keys)
-    print('built', len(listen), 'listening questions')
+    print('built set', SET_NO, len(listen), 'listening questions')
+
+
+if __name__ == '__main__':
+    main()

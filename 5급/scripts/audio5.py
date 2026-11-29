@@ -27,9 +27,12 @@ def lines(text, n):
         out.append(({'女': 'f', '男': 'm'}[who], sent.strip(), gap))
     return out
 
+CN_ORD = {1: '第一', 2: '第二', 3: '第三', 4: '第四', 5: '第五',
+          6: '第六', 7: '第七', 8: '第八', 9: '第九', 10: '第十'}
+
 def listening(data):
     q = {x['number']: x for x in data['listening']}
-    intro = [('f', '中文水平考试。HSK三点零五级。', .5), ('f', '全真模拟试卷第一。', 1.8)]
+    intro = [('f', '中文水平考试。HSK三点零五级。', .5), ('f', f"全真模拟试卷{CN_ORD[data['set']]}。", 1.8)]
     w = '大家好！欢迎参加HSK五级考试。'
     intro += [('f', w, 1.6), ('f', w, 1.6), ('f', w, 1.8),
               ('f', 'HSK五级听力考试分两部分，共三十五题。', 1.1),
@@ -76,8 +79,8 @@ def speaking(data):
     ]
     return ev
 
-def build(model):
-    data = json.loads((Path(__file__).with_name('content5') / '제01회.json').read_text(encoding='utf8'))
+def build(model, set_no):
+    data = json.loads((Path(__file__).with_name('content5') / f'제{set_no:02d}회.json').read_text(encoding='utf8'))
     intro, p1, p2 = listening(data)
     p3 = speaking(data)
     full = [*intro, *p1, *p2, ('f', '听力考试结束。下面进行口语考试。', 2), *p3]
@@ -87,10 +90,10 @@ def build(model):
     out.mkdir(parents=True, exist_ok=True)
     tallies, cache = {}, {}
     labels = [('전체', full), ('第一部分', p1), ('第二部分', p2), ('口语', p3)]
-    with (out / '제01회_SenseVoice.tsv').open('w', encoding='utf8') as f:
+    with (out / f'제{set_no:02d}회_SenseVoice.tsv').open('w', encoding='utf8') as f:
         print('文件\t开始\t结束\t声音\t原文\t识别\t结果', file=f)
         for label, events in labels:
-            path = out / f'HSK3.0_5급_제01회_{label}.mp3'
+            path = out / f'HSK3.0_5급_제{set_no:02d}회_{label}.mp3'
             timeline, size = encode(events, clips, path, 1.05 if label == '전체' else .35)
             samples, _ = decode(path)
             matches = Counter()
@@ -109,15 +112,15 @@ def build(model):
                 print(f'{label}\t{a/RATE:.2f}\t{b/RATE:.2f}\t{v}\t{t}\t{heard}\t' + ('一致' if ok else '复核'), file=f)
             tallies[label] = [len(samples) / RATE, path.stat().st_size, matches[True], len(timeline)]
             print(label, tallies[label], flush=True)
-    Path('tmp/audio5-stats.json').write_text(json.dumps(tallies, ensure_ascii=False), encoding='utf8')
+    Path(f'tmp/audio5-stats-{set_no:02d}.json').write_text(json.dumps(tallies, ensure_ascii=False), encoding='utf8')
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--level', type=int, choices=[5], required=True)
-    ap.add_argument('--set', type=int, choices=[1], required=True)
+    ap.add_argument('--set', type=int, choices=range(1, 11), required=True)
     ap.add_argument('--model', type=Path, required=True)
     a = ap.parse_args()
-    build(a.model)
+    build(a.model, a.set)
 
 if __name__ == '__main__':
     main()
